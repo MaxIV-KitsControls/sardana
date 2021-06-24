@@ -76,7 +76,7 @@ class PseudoCounter(PoolExpChannelDevice):
     def init_device(self):
         PoolExpChannelDevice.init_device(self)
 
-        self.Elements = map(int, self.Elements)
+        self.Elements = list(map(int, self.Elements))
         pseudo_counter = self.pseudo_counter
         if pseudo_counter is None:
             full_name = self.get_full_name()
@@ -152,6 +152,8 @@ class PseudoCounter(PoolExpChannelDevice):
                 else:
                     value = event_value.value
                 timestamp = event_value.timestamp
+            else:
+                value = event_value
 
         self.set_attribute(attr, value=value, w_value=w_value,
                            timestamp=timestamp, quality=quality,

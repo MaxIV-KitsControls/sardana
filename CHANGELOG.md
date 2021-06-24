@@ -3,7 +3,341 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 This file follows the formats and conventions from [keepachangelog.com]
 
-## [Unreleased]
+## [3.1.1] 2021-06-11
+
+### Fixed
+
+* Allow to stop/abort macro executing other hooked macros (#1603, #1608)
+
+### Deprecated
+
+* `MacroExecutor.clearRunningMacro()` in favor of `MacroExecutor.clearMacroStack()` (#1608)
+
+## [3.1.0] 2021-05-17
+
+### Added
+
+* _H5 write session_ to avoid file locking problems and to introduce SWMR mode support (#1124, #1457)
+  * `h5_start_session`, `h5_start_session_path`, `h5_end_session`, `h5_end_session_path`
+    and `h5_ls_session` macros
+  * `h5_write_session` context manager
+* `shape` controller axis parameter (plugin), `shape` experimental channel
+  attribute (kernel) and `Shape` Tango attribute to the experimental channels
+  (#1296, #1466)
+* *scan information* and *scan point* forms to the *showscan online* widget (#1386, #1477, #1479)
+* `ScanPlotWidget`, `ScanPlotWindow`, `ScanInfoForm`, `ScanPointForm` and `ScanWindow`
+  widget classes for easier composition of custom GUIs involving online scan plotting (#1386)
+* Handle `pre-move` and `post-move` hooks by: `mv`, `mvr`, `umv`, `umvr`, `br`, `ubr` (#1471, #1480)
+  * `motors` attribute to these macros which contains list of motors that will be moved
+  * `sardanacustomettings.PRE_POST_MOVE_HOOK_IN_MV` for disabling these hooks
+* Include trigger/gate elements in the per-measurement preparation (#1432, #1443, #1468)
+  * Add `PrepareOne()` to TriggerGate controller.
+  * Call TriggerGate controller preparation methods in the _acquision action_
+* Add `ScanUser` environment variable (#1355)
+* Support `PosFormat` _ViewOption_ in `umv` macro (#176, #1555)
+* Allow to programmatically disable *deterministic scan* optimization (#1426, #1427)
+* Initial delay in position domain to the synchronization description
+  in *ct* like continuous scans (#1428)
+* Avoid double printing of user units in PMTV: read widget and units widget (#1424)
+* Allowed hooks to macro description in Spock (#1523)
+* Assert motor sign is -1 or 1 (#1345, #1507)
+* _last macro_ concept to the `MacroExecutor` (kernel) #1559
+* Documentation on how to write 1D and 2D controllers (#1494)
+* Mechanism to call `SardanaDevice.sardana_init_hook()` before entering in the server event loop (#674, #1545)
+* Missing documentation of SEP18 concepts to how-to counter/timer controller (#995, #1492)
+* Document how to properly deal with exceptions in macros in order to not interfer 
+  with macro stopping/aborting (#1461)
+* Documentation on how to start Tango servers on fixed IP - ORBendPoint (#1470)
+* Documentation example on how to more efficiently access Tango with PyTango
+  in macros/controllers (#1456)
+* "What's new?" section to docs (#1584)
+* More clear installation instructions (#727, #1580)
+* napoleon extension to the sphinx configuration (#1533)
+* LICENSE file to python source distribution (#1490)
+
+### Changed
+
+* Experimental channel shape is now considered as a result of the configuration
+  and not part of the measurement group configuration (#1296, #1466)
+* Use `LatestDeviceImpl` (currently `Device_5Impl`) for as a base class of the Sardana Tango
+  devices (#1214, #1301, #1531)
+* Read experimental channel's `value` in serial mode to avoid involvement of a worker thread (#1512)
+* Bump taurus requirement to >= 4.7.1.1 on Windows (#1583)
+
+### Removed
+
+* `shape` from the measurement group configuration and `expconf` (#1296, #1466)
+
+### Fixed
+
+* Subscribing to Pool's Elements attribute at Sardana server startup (#674, #1545)
+* Execute per measurement preparation in `mesh` scan macro (#1437)
+* Continously read value references in hardware synchronized acquisition 
+  instead of reading only at the end (#1442, #1448)
+* Ensure order of moveables is preserved in Motion object (#1505)
+* Avoid problems when defining different, e.g. shape, standard attributes,
+  e.g. pseudo counter's value, in controllers (#1440, #1446)
+* Storing string values in PreScanSnapshot in NXscanH5_FileRecorder (#1486)
+* Storing string values as custom data in NXscanH5_FileRecorder (#1485)
+* Stopping/aborting grouped movement when backlash correction would be applied (#1421, #1474, #1539)
+* Storing string datasets with `h5py` > 3 (#1510)
+* Fill parent_macro in case of executing XML hooks e.g. in sequencer (#1497)
+* Remove redundant print of positions at the end of umv (#1526)
+* Problems with macro id's when `sequencer` executes from _plain text_ files (#1215, #1216)
+* `sequencer` loading of plain text sequences in spock syntax with macro functions (#1422)
+* MacroServer crash at exit on Windows by avoiding the abort of the already finished macro (#1077, #1559)
+* Allow running Spock without Qt bindings (#1462, #1463)
+* Spock issues at startup on Windows (#536)
+* Fix getting macroserver from remote door in Sardana-Taurus Door extension (#1506)
+* MacroServer opening empty environment files used with dumb backend (#1425, #1514, #1517, #1520)
+* Respect timer/monitor passed in measurement group configuration (#1516, #1521)
+* Setting `Hookable.hooks` to empty list (#1522)
+* `Macro.hasResult()` and `Macro.hasParams()` what avoids adding empty _Parameters_ and _Result_
+  sections in the macro description in Spock (#1524)
+* Apply position formatting (configured with `PosFormat` _view option_)
+  to the limits in the `wm` macro (#1529, #1530)
+* Prompt in QtSpock when used with new versions of the `traitlets` package (#1566)
+* Use equality instead of identity checks for numbers and strings (#1491)
+* Docstring of QtSpockWidget (#1484)
+* Recorders tests helpers (#1439)
+* Disable flake8 job in travis CI (#1455)
+* `createMacro()` and `prepareMacro()` docstring (#1460, #1444)
+* Make write of MeasurementGroup (Taurus extension) integration time more robust (#1473)
+* String formatting when rising exceptions in pseudomotors (#1469)
+* h5storage tests so they pass on Windows and mark the `test_VDS` as xfail (#1562, #1563).
+* Recorder test on Windows - use `os.pathsep` as recorder paths separator (#1556)
+* Measurement group tango tests - wrong full name composition (#1557)
+* Avoid crashes of certain combinations of tests on Windows at process exit (#1558)
+* Skip execution of Pool's `DeleteElement` Tango command in tests for Windows in order to
+  avoid server crashes (#540, #1567)
+* Skip QtSpock `test_get_value` test if qtconsole >= 4.4.0 (#1564)
+* Increase timeout for QtSpock tests (#1568)
+
+## [3.0.3] 2020-09-18
+
+### Added
+
+* Support to Python >= 3.5 (#1089, #1173, #1201, #1313, #1336)
+* Showscan online based on pyqtgraph (#1285)
+  * multiple plots in the same MultiPlot widget (as opposed to different panels before)
+  * option to group curves by x-axis or individual plot per curve
+  * new showscan console script
+  * support fast scans: update curves at a fix rate (5Hz)
+  * better curve colors and symbols
+* Measurement group (Taurus extension) configuration API with methods to
+  set/get: enabled, output, plot type, plot axes, timer, monitor, synchronizer,
+  value ref enabled, value ref pattern parameters(#867, #1415, #1416)
+* Experiment configuration (expconf) macros
+  * Measurement group configuration macros: `set_meas_conf` and `get_meas_conf` (#690)
+  * Active measurement group selection macros: `set_meas` and `get_meas` (#690)
+  * Pre-scan snapshot macros: `lssnap`, `defsnap` and `udefsnap` (#1199)
+* Automatic scan statistics calculation with the `scanstats` macro as the `post-scan`
+  hook stored in the `ScanStats` environment variable (#880, #1402)
+* `pic`, `cen` to move the scanned motor to the peak and center of FWHM values
+  respectively (#890)
+* `where` macro to print the scanned motor position (#890)
+* `plotselect` macro for configuring channels for online scan plotting (#824)
+* `genv` macro for printing environment variable values (#888)
+* QtSpock widget (`QtSpock` and `QtSpockWidget`) - *experimental* (#1109)
+* Dump info on channels if MG acq fails in step scan, ct and uct (#1308)
+* Add timestamp to element's dumped information (#1308)
+* Quality to `SardanaAttribute` (#1353)
+* Instruments creation and configuration in sar_demo (#1198)
+* Allow _experimental channel acquisition_ with PoolChannelTaurusValue (PCTV) widget (#1203)
+* Documentation to Taurus Extensions of Sardana Devices: MacroServer part
+  and the whole Sardana part of the Qt Taurus Extensions (#1228, #1233)
+* Advertise newfile macro in case no ScanDir or ScanFile is set (#1254, #1258)
+* Improve scans to detect if a ScanFile od ScanDir are set but empty (#1262)
+* Possibility to view debug messages in `DoorOutput` widget - enable/disable
+  using context menu option (#1242)
+* Improve user experience with PMTV:
+  * Store PMTV (motor widget) configurations: *expert view* and *write mode*
+    (relative or absolute) permanently as TaurusGUI settings (#1286)
+  * Do not create encoder widget in PMTV if the motod does not have encoder
+    in order to avoid errors comming from the polling (#209, #1288)
+  * Change limit switches indicators from buttons to labels (#210, #1290)
+* Improve documentation (#1241)
+* Better macro exception message and hint to use `www` (#1191)
+* Stress tests (on the Taurus level) for measurements (#1353)
+* Add basic information to "how to write custom recorder" to
+  the documentation (#1275)
+* Register a TaurusValue factory for pool widgets (#1333)
+* Direct links to Sardana-Taurus model API (#1335)
+* Use GitHub workflows to upload to PyPI (#1253, #1166, #1408, #1189)
+
+### Fixed
+
+* Improve macro aborting in Spock (2nd, 3rd and eventual 4th Ctrl+C now act
+  on the macro). Also print additional information on what is happening while
+  stopping and aborting (#1256, #978, #34) 
+* Use `tango.EnsureOmnitThread` to protect Sardana threads
+  (Tango is not thread safe) (#1298)
+* Avoid using Tango `AttributeProxy` in limits protection to not be affected
+  by bug tango-controls/pytango#315 (#1302)
+* Avoid deadlock in Sardana-Taurus models e.g. `MeasurementGroup.count()` or
+  `Motor.move()` (#1348)
+  * Remove redundant protection in PoolElement.start() and waitFinish()
+* Fast repetitions of single acquisition measurements (counts) on MeasurementGroup (#1353)
+* Pre-mature returning to ON state of MeasurementGroup at the end of measurement (#1353) 
+* Default macro parameter values in macroexecutor (#1153)
+* Executing RunMacro Door's command with string parameters containing spaces (#1240)
+* `macroxecutor` and `sequencer` now react on added/removed macros #295
+* Avoid printing `None` in `wm` and `wa` macros for `DialPosition` attribute and print
+  the `Position` attribute twice for pseudo motors (#929, #953, #1411, #1412)
+* Setting of environment variables in Python 3.7 (#1195)
+* Use `taurus.external.qt.compat.PY_OBJECT` in singal signatures instead of `object`
+  to avoid problems when using `builtins` from `future` (#1082)
+* Remove Taurus deprecated code what reduces deprecation warnings (#1206, #1252)
+* Macro functions which define results now really report the result (#1238)
+* Use of env and hints in `macro` function decorator (#1239)
+* Fix several issues with PMTV:
+  * Reset pending operations of absolute movement on switching to relative movement (#1293)
+  * PMTV widget not updating the following attributes: limit switches, state
+    and status (#1244)
+* Avoid Taurus GUI slowness on startup and changing of perspectives due to too
+  large macroexecutor history by limitting it to 100 -
+  configurable with `MACROEXECUTOR_MAX_HISTORY` (#1307)
+* OutputBlock view option when macros produce outputs at high rate (#1245)
+* `showscan online` shows only the online trend and not erroneously online and offline
+  (#1260, #1400)
+* Fix fast operations (motion & acq) by propertly clearing operation context and
+  resetting of acq ctrls dicts (#1300)
+* Premature end of acquisition on Windows (#1397)
+* `timescan` with referable channels (#1399, #1401)
+* Use proper python3 executable regardeless of installation (#1398)
+* Environment variables validation before macro execution when these are defined
+  on door's or macro's level (#1390)
+* Use more efficient way to get terminal size for better printing spock output (#1245, #1268)
+* Measurement groups renaming with `renameelem` macro(#951)
+* `macroexecutor` correctly loads macro combo box if it was started with server down and 
+  server started afterwards (#599, #1278)
+* `TaurusMacroExecutorWidget` does not use _parent model_ feature (#599, #1278)
+* `TaurusSequencerWidget` does not use _parent model_ feature (#1284)
+* Macro plotting in new versions of ipython and matplotlib require extra call to
+  `pyplot.draw()` to make sure that the plot is refreshed (#1280)
+* Controller's `StateOne()` that returns only state (#621, #1342)
+* Fix problems with non-timerable channels in expconf (#1409)
+* Allow MacroButton widget to be smaller - minimum size to show the macro name (#1265)
+* Remove TangoAttribute controllers from Sardana (#181, #1279)
+* Remove deprecation warning revealed when running test suite (#1267)
+* Remove event filtering in `DynamicPlotManager` (showscan online) (#1299)
+* Avoid unnecessary creations of DeviceProxies in `ascanct` (#1281)
+* Macro modules with annotated functions are properly interpreted by the MacroServer
+  (#1366, #1367)
+* Adapt to new taurus behavior of `cmd_line_parser` kwarg of `TaurusApplication` (#1306)
+* Fix dummy C/T and 2D controller classes in the case the start sequence was interrupted
+  (#1188, #1309)
+* Fix dummy motor velocity so it respects steps_per_unit (#1310)
+* Make handling of `Macro.sendRecordData()` with arbitrary data more robust in Spock
+  (#1320, #1319)
+* Use `utf8_json` as default codec (in Tango) if `Macro.sendRecordData()` does not specify one
+  (#1320, #1319)
+* Avoid repeating of positions when `regscan`, `reg2scan` and `reg3scan` pass through start
+  position(s) (#1326)
+* `test_stop_meas_cont_acquisition_3` spurious failures (#1188, #1353) 
+* Build docs with Sphinx 3 (#1330) 
+
+### Deprecated
+
+* `DoorDebug` widget - use `DoorOutput` with enabled debugging (#1242)
+* Global measurement group timer/monitor on all levels (#867)
+* `value_ref_enabled` and `value_ref_pattern` measurement group parameters
+  for non-referable channels (#867) 
+
+### Changed
+
+* Avoid extra state readout at the end of acquisition (#1354)
+* Renamed _synchronization_ to _synch description_
+  * Tango MeasurementGroup `Synchronization` attribute to `SynchDescription`
+  * Core MeasurementGroup `synchronization` property to `synch_description`
+  * Sardana-Taurus Device MeasurementGroup `getSynchronizationObj()`,
+    `getSynchronization()` and `setSynchronization()` methods to
+    `getSynchDescriptionObj()`,`getSynchDescription()`
+    and `setSynchDescription()` (#1337)
+  * `SynchronizationDescription` helper class to `SynchDescription`
+* Requirements are no longer checked when importing sardana (#1185)
+* Measurement group (Taurus extension) configuration API methods, known in 
+  the old sense for setting a global measurement group timer/monitor:
+  `getTimer()`, `setTimer()`, `getMonitor()` were moved to `MGConfiguration`
+  class and are deprecated (#867)
+* `macroexecutor` and `sequencer` discard settings if the models passed
+  as command line arguments had changed with respect to the previous execution
+  (#1278, #1284)
+
+### Removed
+
+* Support to Python < 3.5 (#1089, #1173, #1201, #1263)
+* `sardana.macroserver.macro.ParamRepeat` class (#1315, #1358)
+* Backwards compatibility for measurement group start without preparation
+  (#1315, #1373)
+* Controller API (#1315, #1361):
+  * `class_prop`
+  * `ctrl_extra_attributes`
+  * `inst_name`
+  * `SetPar()` and `GerPar()`
+  * `SetExtraAttributePar()` and `GetExtraAttributePar()`
+  * `ctrl_properties` with "Description" as `str`
+* `CounterTimerController` controller API (#1315, #1362, #1403):
+  * `_trigger_type`
+  * `PreStartAllCT()`, `PreStartOneCT()`, `StartAllCT()` and `StartOneCT()`
+* `PseudoMotorController` controller API (#1315, #1363)
+  * `calc_all_pseudo()`, `calc_all_physical()`, `calc_pseudo()` and `calc_physical()`
+* `PseudoCounterController` controller API (#1315, #1364)
+  * `calc()`
+* `IORegisterController` controller API (#1315, #1365):
+  * `predefined_values`
+* `Loadable` backawards compatibility (without `repetitions` and `latency` arguments)
+  (#1315, #1370)
+* `PoolMotorSlim` widget (#1315, #1380)
+* Door's Tango device `Abort` command (#1315, #1376)
+* Backwards compatibility in measurement group configuration (#1315, #1372)
+  * not complete names (without the scheme and PQDN)
+  * `trigger_type`
+* `Label` and `Calibration` attributes of `DiscretePseudMotor` controller
+  (#1315, #1374)
+* MacroButton's methods (#1315, #1379, #1405)
+  * `toggleProgress()`
+  * `updateMacroArgumentFromSignal()`
+  * `connectArgEditors()`
+* `Controller`'s (Taurus extension) `getUsedAxis` method (#1315, #1377)
+* `sardana.taurus.qt.qtgui.extra_macroexecutor.dooroutput.DoorAttrListener` class
+  (#1315, #1378)
+* "Show/hide plots" button in `expconf` (#960, #1255, #1257)
+* `plotsButton` argument in `ExpDescriptionEditor` constructor (#960, #1255, #1257)
+* `showscan online_raw` magic command in spock (#1260)
+* `online` kwarg in `SpockBaseDoor` constructor (#1260)
+* `sardana.requirements` (#1185)
+* `sardanatestsuite` and `sardana.test.testsuite.*` utility functions (#1347)
+* Hook places: `hooks` and `pre-start` (#1315, #1359)
+* `FileRecorder` macro hint (#1315, #1360)
+* `sardana.release` attributes: `version_info` and `revision` (#1315, #1357)
+* `sardana.spock.release` module (#1315, #1357)
+* Support to IPython < 1 (#1315, #1375)
+
+## [2.8.6] 2020-08-10
+
+### Fixed
+
+* MacroButton with repeat parameters (#1172, #1314)
+
+## [2.8.5] 2020-04-27
+
+### Fixed
+
+* Reintroduce backwards compatibility for measurement groups' configurations
+  (URIs) created with Taurus 3 (#1266, #1271)
+
+## [2.8.4] 2019-11-13
+
+### Fixed
+
+* fix compatibility with python 2.6 when overwritting macros 
+* fscan macro that was broken 2.6.0 (#1218, #1220)
+
+### Deprecated
+
+* `nr_points` attribute of scan macros e.g., aNscan family of scans, `fscan` etc.
+  (#1218, #1220)
 
 ## [2.8.3] 2019-09-16
 
@@ -723,7 +1057,12 @@ Main improvements since sardana 1.5.0 (aka Jan15):
 
 
 [keepachangelog.com]: http://keepachangelog.com
-[Unreleased]: https://github.com/sardana-org/sardana/compare/2.8.3...HEAD
+[3.1.1]: https://github.com/sardana-org/sardana/compare/3.1.1...3.1.0
+[3.1.0]: https://github.com/sardana-org/sardana/compare/3.1.0...3.0.3
+[3.0.3]: https://github.com/sardana-org/sardana/compare/3.0.3...2.8.6
+[2.8.6]: https://github.com/sardana-org/sardana/compare/2.8.6...2.8.5
+[2.8.5]: https://github.com/sardana-org/sardana/compare/2.8.5...2.8.4
+[2.8.4]: https://github.com/sardana-org/sardana/compare/2.8.4...2.8.3
 [2.8.3]: https://github.com/sardana-org/sardana/compare/2.8.3...2.8.2
 [2.8.2]: https://github.com/sardana-org/sardana/compare/2.8.2...2.8.1
 [2.8.1]: https://github.com/sardana-org/sardana/compare/2.8.1...2.8.0

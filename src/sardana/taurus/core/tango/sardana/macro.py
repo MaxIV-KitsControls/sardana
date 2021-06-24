@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-from __future__ import absolute_import
+
 ##############################################################################
 ##
 # This file is part of Sardana
@@ -24,7 +24,7 @@ from __future__ import absolute_import
 ##############################################################################
 
 """The macro submodule."""
-from __future__ import absolute_import
+
 __all__ = ["MacroInfo", "Macro", "MacroNode", "ParamFactory",
            "MacroRunException"]
 
@@ -32,6 +32,7 @@ __docformat__ = 'restructuredtext'
 
 import os
 import copy
+import uuid
 import types
 import tempfile
 
@@ -88,6 +89,9 @@ class MacroInfo(object):
         if self.hasResult():
             doc += '\n\nResult:\n\t'
             doc += '\n\t'.join(self.getResultDescr())
+        if self.allowsHooks():
+            doc += '\n\nAllows hooks:\n\t'
+            doc += '\n\t'.join(self.getAllowedHooks())
         self.doc = doc
 
     def _hasParamComplex(self, parameters=None):
@@ -103,13 +107,13 @@ class MacroInfo(object):
         return not self._isParamAtomic(p)
 
     def _isParamAtomic(self, p):
-        return type(p['type']) in types.StringTypes
+        return isinstance(p['type'], str)
 
     def _buildParameterLine(self, parameters):
         l = []
         for p in parameters:
             t = p['type']
-            if type(t) in types.StringTypes:
+            if isinstance(t, str):
                 # Simple parameter
                 l.append('<%s>' % p['name'])
             else:
@@ -122,7 +126,7 @@ class MacroInfo(object):
         l = []
         for p in parameters:
             t = p['type']
-            if type(t) in types.StringTypes:
+            if isinstance(t, str):
                 # Simple parameter
                 l.append('{name} : ({type}) {description}'.format(**p))
             else:
@@ -136,7 +140,7 @@ class MacroInfo(object):
 
         :return: (bool) True if the macro has parameters or False otherwise
         """
-        return hasattr(self, 'parameters')
+        return hasattr(self, 'parameters') and len(self.parameters) > 0
 
     def getParamList(self):
         """Returs the list of parameters
@@ -222,7 +226,7 @@ class MacroInfo(object):
 
         :return: (bool) True if the macro has a result or False otherwise
         """
-        return hasattr(self, 'result')
+        return hasattr(self, 'result') and len(self.result) > 0
 
     def getResultList(self):
         """Returns the list of results
@@ -270,13 +274,13 @@ class MacroInfo(object):
             raise Exception('Macro %s does not return any result' % self.name)
         result_info = self.getResult()
         rtype = result_info['type']
+        # TODO: formalize and document way of passing files with macro result
         if rtype == 'File':
             fd, filename = tempfile.mkstemp(prefix='spock_', text=True)
-            os.write(fd, result[1])
-            os.close(fd)
-            # put the local filename in the result
-            result.insert(0, filename)
-            return result
+            with os.fdopen(fd, 'w') as fp:
+                result = result[0]
+                fp.write(result)
+            return filename, result
         res = []
         for idx, item in enumerate(result):
             result_info = self.getResult(idx)
@@ -297,6 +301,31 @@ class MacroInfo(object):
             return res[0]
         else:
             return tuple(res)
+
+    def allowsHooks(self):
+        """Checks whether the macro allows hooks
+
+        :return: True or False depending if the macro allows hooks
+        :rtype: bool
+        """
+        try:
+            self.hints["allowsHooks"]
+        except KeyError:
+            return False
+        return True
+
+    def getAllowedHooks(self):
+        """Gets allowed hooks
+
+        :return: list with the allowed hooks or empty list if the macro
+            does not allow hooks
+        :rtype: list[str]
+        """
+        try:
+            allowed_hooks = self.hints["allowsHooks"]
+        except KeyError:
+            return []
+        return allowed_hooks
 
     def __str__(self):
         return self.name
@@ -483,7 +512,12 @@ class ParamNode(BaseNode):
 
 
 class SingleParamNode(ParamNode):
-    """Single parameter class."""
+    """Single parameter class.
+    
+    .. todo: All the usages of setValue are converting the
+             values to str before calling the setter.
+             This most probably should not be the case - to be fixed
+    """
 
     def __init__(self, parent=None, param=None):
         ParamNode.__init__(self, parent, param)
@@ -511,9 +545,7 @@ class SingleParamNode(ParamNode):
         self._value = value
 
     def defValue(self):
-        if self._defValue is None:
-            return None
-        return str(self._defValue)
+        return self._defValue
 
     def setDefValue(self, defValue):
         if defValue == "None":
@@ -532,7 +564,7 @@ class SingleParamNode(ParamNode):
         # set value attribute only if it is different than the default value
         # the server will assign the default value anyway.
         if value is not None or str(value).lower() != 'none':
-            if value != self.defValue():
+            if value != str(self.defValue()):
                 paramElement.set("value", value)
         return paramElement
 
@@ -572,7 +604,7 @@ class SingleParamNode(ParamNode):
         Empty list indicates default value."""
         if isinstance(v, list):
             if len(v) == 0:
-                v = self.defValue()
+                v = str(self.defValue())
             elif not isinstance(self.parent(), RepeatNode):
                 msg = "Only members of repeat parameter allow list values"
                 raise ValueError(msg)
@@ -830,7 +862,6 @@ class RepeatNode(BranchNode):
 
 class MacroNode(BranchNode):
     """Class to represent macro element."""
-    count = 0
 
     def __init__(self, parent=None, name=None, params_def=None,
                  macro_info=None):
@@ -864,7 +895,7 @@ class MacroNode(BranchNode):
         """
         Getter of macro's id property
 
-        :return: (int)
+        :return: (str)
 
         .. seealso: :meth:`MacroNode.setId`, assignId
         """
@@ -875,7 +906,7 @@ class MacroNode(BranchNode):
         """
         Setter of macro's id property
 
-        :param id: (int) new macro's id
+        :param id: (str) new macro's id
 
         See Also: id, assignId
         """
@@ -887,16 +918,13 @@ class MacroNode(BranchNode):
         If macro didn't have an assigned id it assigns it
         and return macro's id.
 
-        :return: (int)
+        :return: (str)
 
         See Also: id, setId
         """
-        id = self.id()
-        if id is not None:
-            return id
-        MacroNode.count += 1
-        self.setId(MacroNode.count)
-        return MacroNode.count
+        id_ = str(uuid.uuid1())
+        self.setId(id_)
+        return id_
 
     def name(self):
         return self._name
@@ -1021,7 +1049,7 @@ class MacroNode(BranchNode):
 
     def toSpockCommand(self):
         values, alerts = self.toRun()
-        values = map(str, values)
+        values = list(map(str, values))
         return "%s %s" % (self.name(), str.join(' ', values))
 
     def value(self):
@@ -1157,7 +1185,7 @@ class MacroNode(BranchNode):
         if withId:
             id_ = self.id()
             if id_ is not None:
-                macroElement.set("id", str(self.id()))
+                macroElement.set("id", self.id())
         for hookPlace in self.hookPlaces():
             hookElement = etree.SubElement(macroElement, "hookPlace")
             hookElement.text = hookPlace
@@ -1284,8 +1312,8 @@ class SequenceNode(BranchNode):
             try:
                 macroParams = ParamParser(paramsDef).parse(plainTextParams)
             except ParseError as e:
-                msg = "{0} can not be parsed ({1})".format(plainTextMacro,
-                                                           e.message)
+                msg = "{0} can not be parsed ({1})".format(plainTextMacro, e)
+                # TODO: think of using `raise from` syntax
                 raise ValueError(msg)
             macro.fromList(macroParams)
 
@@ -1307,7 +1335,8 @@ def ParamFactory(paramInfo):
     """
     if isinstance(paramInfo.get('type'), list):
         param = RepeatParamNode(param=paramInfo)
-        if param.min() > 0:
+        param_min = param.min()
+        if param_min is not None and param_min > 0:
             param.addRepeat()
     else:
         param = SingleParamNode(param=paramInfo)

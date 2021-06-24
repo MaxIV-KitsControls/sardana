@@ -25,7 +25,9 @@
 
 __all__ = ["ct", "mstate", "mv", "mvr", "pwa", "pwm", "repeat", "set_lim",
            "set_lm", "set_pos", "settimer", "uct", "umv", "umvr", "wa", "wm",
-           "tw", "logmacro", "newfile"]
+           "tw", "logmacro", "newfile", "plotselect", "pic", "cen",
+           "where"]
+
 
 __docformat__ = 'restructuredtext'
 
@@ -38,11 +40,12 @@ from taurus.console.table import Table
 import PyTango
 from PyTango import DevState
 
-from sardana.macroserver.macro import Macro, macro, Type, ParamRepeat, \
-    ViewOption, iMacro, Hookable
+from sardana.macroserver.macro import Macro, macro, Type, ViewOption, \
+    iMacro, Hookable
 from sardana.macroserver.msexception import StopException, UnknownEnv
 from sardana.macroserver.scan.scandata import Record
 from sardana.macroserver.macro import Optional
+from sardana import sardanacustomsettings
 
 ##########################################################################
 #
@@ -55,8 +58,7 @@ class _wm(Macro):
     """Show motor positions"""
 
     param_def = [
-        ['motor_list',
-         ParamRepeat(['motor', Type.Moveable, None, 'Motor to move']),
+        ['motor_list', [['motor', Type.Moveable, None, 'Motor to move']],
          None, 'List of motor to show'],
     ]
 
@@ -82,7 +84,7 @@ class _wm(Macro):
             data[name] = []
         # get additional motor information (ctrl name & axis)
         if show_ctrlaxis:
-            for name, motor in motors.iteritems():
+            for name, motor in motors.items():
                 ctrl_name = self.getController(motor.controller).name
                 axis_nb = str(getattr(motor, "axis"))
                 data[name].extend((ctrl_name, axis_nb))
@@ -90,7 +92,7 @@ class _wm(Macro):
         # collect asynchronous replies
         while len(requests) > 0:
             req2delete = []
-            for name, _id in requests.iteritems():
+            for name, _id in requests.items():
                 motor = motors[name]
                 try:
                     attrs = motor.read_attributes_reply(_id)
@@ -98,6 +100,10 @@ class _wm(Macro):
                         value = attr.value
                         if value is None:
                             value = float('NaN')
+                            if attr.name == 'dialposition':
+                                value = motor.getDialPosition()
+                                if value is None:
+                                    value = float('NaN')
                         data[name].append(value)
                     req2delete.append(name)
                 except PyTango.AsynReplyNotArrived:
@@ -146,8 +152,7 @@ class _wum(Macro):
     """Show user motor positions"""
 
     param_def = [
-        ['motor_list',
-         ParamRepeat(['motor', Type.Moveable, None, 'Motor to move']),
+        ['motor_list', [['motor', Type.Moveable, None, 'Motor to move']],
          None, 'List of motor to show'],
     ]
 
@@ -206,9 +211,8 @@ class wa(Macro):
     # TODO: duplication of the default value definition is a workaround
     # for #427. See commit message cc3331a for more details.
     param_def = [
-        ['filter',
-         ParamRepeat(['filter', Type.String, '.*',
-                      'a regular expression filter'], min=1),
+        ['filter', [['filter', Type.String, '.*',
+                     'a regular expression filter'], {'min': 1}],
          ['.*'], 'a regular expression filter'],
     ]
 
@@ -239,9 +243,8 @@ class pwa(Macro):
     # TODO: duplication of the default value definition is a workaround
     # for #427. See commit message cc3331a for more details.
     param_def = [
-        ['filter',
-         ParamRepeat(['filter', Type.String, '.*',
-                      'a regular expression filter'], min=1),
+        ['filter', [['filter', Type.String, '.*',
+                     'a regular expression filter'], {'min': 1}],
          ['.*'], 'a regular expression filter'],
     ]
 
@@ -309,7 +312,7 @@ class set_user_pos(Macro):
         name = motor.getName()
         old_pos = motor.getPosition(force=True)
         offset_attr = motor.getAttribute('Offset')
-        old_offset = offset_attr.read().value
+        old_offset = offset_attr.read().rvalue.magnitude
         new_offset = pos - (old_pos - old_offset)
         offset_attr.write(new_offset)
         msg = "%s reset from %.4f (offset %.4f) to %.4f (offset %.4f)" % (
@@ -321,11 +324,40 @@ class wm(Macro):
     """Show the position of the specified motors."""
 
     param_def = [
-        ['motor_list',
-         ParamRepeat(['motor', Type.Moveable, None,
-                      'Motor to see where it is']),
+        ['motor_list', [['motor', Type.Moveable, None,
+                         'Motor to see where it is']],
          None, 'List of motor to show'],
     ]
+
+    @staticmethod
+    def format_value(fmt, str_fmt, value):
+        """
+        Formats given value following the fmt and/or str_fmt rules.
+
+        Parameters
+        ----------
+        fmt : str
+            The value format.
+
+        str_fmt : str
+            The string format.
+
+        value : float
+            The value to be formatted.
+
+        Returns
+        -------
+        str
+            The string formatted value.
+        """
+
+        if fmt is not None:
+            fmt_value = fmt % value
+            fmt_value = str_fmt % fmt_value
+        else:
+            fmt_value = str_fmt % value
+
+        return fmt_value
 
     def prepare(self, motor_list, **opts):
         self.table_opts = {}
@@ -361,35 +393,38 @@ class wm(Macro):
             posObj = motor.getPositionObj()
             if pos_format > -1:
                 fmt = '%c.%df' % ('%', int(pos_format))
+            else:
+                fmt = None
 
-            try:
-                val1 = fmt % motor.getPosition(force=True)
-                val1 = str_fmt % val1
-            except:
-                val1 = str_fmt % motor.getPosition(force=True)
+            val1 = motor.getPosition(force=True)
+            val1 = self.format_value(fmt, str_fmt, val1)
 
-            val2 = str_fmt % posObj.getMaxValue()
-            val3 = str_fmt % posObj.getMinValue()
+            val2 = posObj.getMaxRange().magnitude
+            val2 = self.format_value(fmt, str_fmt, val2)
+
+            val3 = posObj.getMinRange().magnitude
+            val3 = self.format_value(fmt, str_fmt, val3)
 
             if show_ctrlaxis:
                 valctrl = str_fmt % (ctrl_name)
                 valaxis = str_fmt % str(axis_nb)
-                upos = map(str, [valctrl, valaxis, ' ', val2, val1, val3])
+                upos = list(map(str, [valctrl, valaxis, ' ', val2, val1,
+                                      val3]))
             else:
-                upos = map(str, ['', val2, val1, val3])
+                upos = list(map(str, ['', val2, val1, val3]))
             pos_data = upos
             if show_dial:
                 try:
                     val1 = fmt % motor.getDialPosition(force=True)
                     val1 = str_fmt % val1
-                except:
+                except Exception:
                     val1 = str_fmt % motor.getDialPosition(force=True)
 
                 dPosObj = motor.getDialPositionObj()
-                val2 = str_fmt % dPosObj.getMaxValue()
-                val3 = str_fmt % dPosObj.getMinValue()
+                val2 = str_fmt % dPosObj.getMaxRange().magnitude
+                val3 = str_fmt % dPosObj.getMinRange().magnitude
 
-                dpos = map(str, [val2, val1, val3])
+                dpos = list(map(str, [val2, val1, val3]))
                 pos_data += [''] + dpos
 
             motor_pos.append(pos_data)
@@ -412,9 +447,8 @@ class wum(Macro):
     """Show the user position of the specified motors."""
 
     param_def = [
-        ['motor_list',
-         ParamRepeat(['motor', Type.Moveable, None,
-                      'Motor to see where it is']),
+        ['motor_list', [['motor', Type.Moveable, None,
+                         'Motor to see where it is']],
          None, 'List of motor to show'],
     ]
 
@@ -430,8 +464,9 @@ class wum(Macro):
             name = motor.getName()
             motor_names.append([name])
             posObj = motor.getPositionObj()
-            upos = map(str, [posObj.getMaxValue(), motor.getPosition(
-                force=True), posObj.getMinValue()])
+            upos = list(map(str, [posObj.getMaxRange().magnitude,
+                                  motor.getPosition(force=True),
+                                  posObj.getMinRange().magnitude]))
             pos_data = [''] + upos
 
             motor_pos.append(pos_data)
@@ -449,8 +484,7 @@ class pwm(Macro):
     """Show the position of the specified motors in a pretty table"""
 
     param_def = [
-        ['motor_list',
-         ParamRepeat(['motor', Type.Moveable, None, 'Motor to move']),
+        ['motor_list', [['motor', Type.Moveable, None, 'Motor to move']],
          None, 'List of motor to show'],
     ]
 
@@ -458,30 +492,46 @@ class pwm(Macro):
         self.execMacro('wm', motor_list, **Table.PrettyOpts)
 
 
-class mv(Macro):
+class mv(Macro, Hookable):
     """Move motor(s) to the specified position(s)"""
 
+    hints = {'allowsHooks': ('pre-move', 'post-move')}
     param_def = [
         ['motor_pos_list',
-         ParamRepeat(['motor', Type.Moveable, None, 'Motor to move'],
-                     ['pos',   Type.Float, None, 'Position to move to']),
+         [['motor', Type.Moveable, None, 'Motor to move'],
+          ['pos',   Type.Float, None, 'Position to move to']],
          None, 'List of motor/position pairs'],
     ]
 
     def run(self, motor_pos_list):
-        motors, positions = [], []
+        self.motors, positions = [], []
         for m, p in motor_pos_list:
-            motors.append(m)
+            self.motors.append(m)
             positions.append(p)
+
+        enable_hooks = getattr(sardanacustomsettings,
+                               'PRE_POST_MOVE_HOOK_IN_MV',
+                               True)
+
+        if enable_hooks:
+            for preMoveHook in self.getHooks('pre-move'):
+                preMoveHook()
+
+        for m, p in zip(self.motors, positions):
             self.debug("Starting %s movement to %s", m.getName(), p)
-        motion = self.getMotion(motors)
+
+        motion = self.getMotion(self.motors)
         state, pos = motion.move(positions)
         if state != DevState.ON:
             self.warning("Motion ended in %s", state.name)
             msg = []
-            for motor in motors:
+            for motor in self.motors:
                 msg.append(motor.information())
             self.info("\n".join(msg))
+
+        if enable_hooks:
+            for postMoveHook in self.getHooks('post-move'):
+                postMoveHook()
 
 
 class mstate(Macro):
@@ -490,20 +540,23 @@ class mstate(Macro):
     param_def = [['motor', Type.Moveable, None, 'Motor to check state']]
 
     def run(self, motor):
-        self.info("Motor %s" % str(motor.getState()))
+        self.info("Motor %s" % str(motor.stateObj.read().rvalue))
 
 
-class umv(Macro):
+class umv(Macro, Hookable):
     """Move motor(s) to the specified position(s) and update"""
 
+    hints = {'allowsHooks': ('pre-move', 'post-move')}
     param_def = mv.param_def
 
     def prepare(self, motor_pos_list, **opts):
         self.all_names = []
         self.all_pos = []
+        self.motors = []
         self.print_pos = False
         for motor, pos in motor_pos_list:
             self.all_names.append([motor.getName()])
+            self.motors.append(motor)
             pos, posObj = motor.getPosition(force=True), motor.getPositionObj()
             self.all_pos.append([pos])
             posObj.subscribeEvent(self.positionChanged, motor)
@@ -511,21 +564,22 @@ class umv(Macro):
     def run(self, motor_pos_list):
         self.print_pos = True
         try:
-            self.execMacro('mv', motor_pos_list)
+            mv, _ = self.createMacro('mv', motor_pos_list)
+            mv._setHooks(self.hooks)
+            self.runMacro(mv)
         finally:
             self.finish()
 
     def finish(self):
         self._clean()
-        self.printAllPos()
 
     def _clean(self):
         for motor, pos in self.getParameters()[0]:
             posObj = motor.getPositionObj()
             try:
                 posObj.unsubscribeEvent(self.positionChanged, motor)
-            except Exception, e:
-                print str(e)
+            except Exception as e:
+                print(str(e))
                 raise e
 
     def positionChanged(self, motor, position):
@@ -535,52 +589,64 @@ class umv(Macro):
             self.printAllPos()
 
     def printAllPos(self):
-        motor_width = 10
-        table = Table(self.all_pos, elem_fmt=['%*.4f'],
+        motor_width = 10      
+        pos_format = self.getViewOption(ViewOption.PosFormat)
+        fmt = '%*.4f'
+        if pos_format > -1:
+            fmt = '%c*.%df' % ('%', int(pos_format))
+        table = Table(self.all_pos, elem_fmt=[fmt],
                       col_head_str=self.all_names, col_head_width=motor_width)
         self.outputBlock(table.genOutput())
         self.flushOutput()
 
 
-class mvr(Macro):
+class mvr(Macro, Hookable):
     """Move motor(s) relative to the current position(s)"""
 
+    hints = {'allowsHooks': ('pre-move', 'post-move')}
     param_def = [
         ['motor_disp_list',
-         ParamRepeat(['motor', Type.Moveable, None, 'Motor to move'],
-                     ['disp',  Type.Float, None, 'Relative displacement']),
+         [['motor', Type.Moveable, None, 'Motor to move'],
+          ['disp',  Type.Float, None, 'Relative displacement']],
          None, 'List of motor/displacement pairs'],
     ]
 
     def run(self, motor_disp_list):
-        motor_pos_list = []
+        self.motors, motor_pos_list = [], []
         for motor, disp in motor_disp_list:
             pos = motor.getPosition(force=True)
+            self.motors.append(motor)
             if pos is None:
                 self.error("Cannot get %s position" % motor.getName())
                 return
             else:
                 pos += disp
             motor_pos_list.append([motor, pos])
-        self.execMacro('mv', motor_pos_list)
+        mv, _ = self.createMacro('mv', motor_pos_list)
+        mv._setHooks(self.hooks)
+        self.runMacro(mv)
 
 
-class umvr(Macro):
+class umvr(Macro, Hookable):
     """Move motor(s) relative to the current position(s) and update"""
 
+    hints = {'allowsHooks': ('pre-move', 'post-move')}
     param_def = mvr.param_def
 
     def run(self, motor_disp_list):
-        motor_pos_list = []
+        self.motors, motor_pos_list = [], []
         for motor, disp in motor_disp_list:
             pos = motor.getPosition(force=True)
+            self.motors.append(motor)
             if pos is None:
                 self.error("Cannot get %s position" % motor.getName())
                 return
             else:
                 pos += disp
             motor_pos_list.append([motor, pos])
-        self.execMacro('umv', motor_pos_list)
+        umv, _ = self.createMacro('umv', motor_pos_list)
+        umv._setHooks(self.hooks)
+        self.runMacro(umv)
 
 # TODO: implement tw macro with param repeats in order to be able to pass
 # multiple motors and multiple deltas. Also allow to pass the integration time
@@ -651,13 +717,22 @@ class tw(iMacro):
 def _value_to_repr(data):
     if data is None:
         return "<nodata>"
-    elif np.rank(data) > 0:
+    elif np.ndim(data) > 0:
         return list(np.shape(data))
     else:
         return data
 
 
-class ct(Macro, Hookable):
+class _ct:
+
+    def dump_information(self, elements):
+        msg = ["Elements ended acquisition with:"]
+        for element in elements:
+            msg.append(element.information())
+        self.info("\n".join(msg))
+
+
+class ct(Macro, Hookable, _ct):
     """Count for the specified time on the measurement group
        or experimental channel given as second argument
        (if not given the active measurement group is used)"""
@@ -699,7 +774,21 @@ class ct(Macro, Hookable):
         for preAcqHook in self.getHooks('pre-acq'):
             preAcqHook()
 
-        state, data = self.countable_elem.count(integ_time)
+        try:
+            state, data = self.countable_elem.count(integ_time)
+        except Exception:
+            if self.countable_elem.type == Type.MeasurementGroup:
+                names = self.countable_elem.ElementList
+                elements = [self.getObj(name) for name in names]
+                self.dump_information(elements)
+            raise
+        if state != DevState.ON:
+            if self.countable_elem.type == Type.MeasurementGroup:
+                names = self.countable_elem.ElementList
+                elements = [self.getObj(name) for name in names]
+                self.dump_information(elements)
+                raise ValueError("Acquisition ended with {}".format(
+                    state.name.capitalize()))
 
         for postAcqHook in self.getHooks('post-acq'):
             postAcqHook()
@@ -724,7 +813,7 @@ class ct(Macro, Hookable):
             self.output(line)
 
 
-class uct(Macro):
+class uct(Macro, _ct):
     """Count on the active measurement group and update"""
 
     param_def = [
@@ -783,14 +872,27 @@ class uct(Macro):
 
         self.print_value = True
         try:
-            _, data = self.countable_elem.count(integ_time)
-            self.setData(Record(data))
+            state, data = self.countable_elem.count(integ_time)
+        except Exception:
+            if self.countable_elem.type == Type.MeasurementGroup:
+                names = self.countable_elem.ElementList
+                elements = [self.getObj(name) for name in names]
+                self.dump_information(elements)
+            raise
         finally:
             self.finish()
+        if state != DevState.ON:
+            if self.countable_elem.type == Type.MeasurementGroup:
+                names = self.countable_elem.ElementList
+                elements = [self.getObj(name) for name in names]
+                self.dump_information(elements)
+                raise ValueError("Acquisition ended with {}".format(
+                    state.name.capitalize()))
+        self.setData(Record(data))
+        self.printAllValues()
 
     def finish(self):
         self._clean()
-        self.printAllValues()
 
     def _clean(self):
         for channel in self.channels:
@@ -831,16 +933,16 @@ class settimer(Macro):
             return
 
         try:
-            mnt_grp.setTimer(timer.getName())
-        except Exception, e:
+            mnt_grp.getConfiguration().setTimer(timer.getName())
+        except Exception as e:
             self.output(str(e))
             self.output(
                 "%s is not a valid channel in the active measurement group"
                 % timer)
 
 
-@macro([['message', ParamRepeat(['message_item', Type.String, None,
-                                 'message item to be reported']), None,
+@macro([['message', [['message_item', Type.String, None,
+                      'message item to be reported']], None,
          'message to be reported']])
 def report(self, message):
     """Logs a new record into the message report system (if active)"""
@@ -919,7 +1021,7 @@ class repeat(Hookable, Macro):
         else:
             for i in range(nr):
                 self.__loop()
-                progress = ((i + 1) / float(nr)) * 100
+                progress = ((i + 1) / nr) * 100
                 yield progress
 
 
@@ -957,7 +1059,7 @@ class newfile(Hookable, Macro):
                     ScanDir = self.getEnv('ScanDir')
                 except UnknownEnv:
                     ScanDir = ''
-                if not (isinstance(ScanDir, basestring) and len(ScanDir) > 0):
+                if not (isinstance(ScanDir, str) and len(ScanDir) > 0):
                     msg = ('Data is not stored until ScanDir is correctly '
                            'set! Provide ScanDir with newfile macro: '
                            '`newfile [<ScanDir>/<ScanFile>] <ScanID>` '
@@ -1018,3 +1120,124 @@ class newfile(Hookable, Macro):
 
         for postNewfileHook in self.getHooks('post-newfile'):
             postNewfileHook()
+
+
+class plotselect(Macro):
+    """select channels for plotting in the active measurement group"""
+
+    env = ("ActiveMntGrp", )
+    param_def = [
+          ['channel',
+           [['channel', Type.ExpChannel, 'None', ""], {'min': 0}],
+           None,
+           "List of channels to plot"],
+     ]
+
+    def run(self, channel):
+        active_meas_grp = self.getEnv('ActiveMntGrp')
+        meas_grp = self.getMeasurementGroup(active_meas_grp)
+        self.output("Active measurement group: {}".format(meas_grp.name))
+
+        plot_channels_ok = []
+        enabled_channels = meas_grp.getEnabled()
+        # check channels first
+        for chan in channel:
+            enabled = enabled_channels.get(chan.name)
+            if enabled is None:
+                self.warning("{} not in {}".format(chan.name, meas_grp.name))
+            else:
+                plot_channels_ok.append(chan.name)
+                if not enabled:
+                    self.warning("{} is disabled".format(chan.name))
+                else:
+                    self.output("{} selected for plotting".format(chan.name))
+        # set the plot type and plot axis in the meas_group
+        meas_grp.setPlotType("No", apply=False)
+        meas_grp.setPlotType("Spectrum", *plot_channels_ok, apply=False)
+        meas_grp.setPlotAxes(["<mov>"], *plot_channels_ok)
+
+
+class _movetostatspos(Macro):
+    """This macro does the logic for pic and cen"""
+
+    env = ("ScanStats", )
+
+    param_def = [
+        ['channel', Type.ExpChannel, Optional, 'name of channel'],
+        ['caller', Type.String, None, 'caller (pic or cen)']
+    ]
+
+    def run(self, channel, caller):
+        stats = self.getEnv('ScanStats', door_name=self.getDoorName())
+
+        if channel is None:
+            # use first channel in stats
+            channel = next(iter(stats['Stats']))
+        else:
+            if channel.name in stats['Stats']:
+                channel = channel.name
+            else:
+                raise Exception("channel {} not present in ScanStats".format(
+                                channel.name))
+
+        if caller == 'pic':
+            stats_value = 'maxpos'
+            stats_str = 'PIC'
+        elif caller == 'cen':
+            stats_value = 'cen'
+            stats_str = 'CEN'
+        else:
+            raise Exception("caller {} is unknown".format(caller))
+
+        motor_name = stats['Motor']
+        motor = self.getMotion([motor_name])
+        current_pos = motor.readPosition()[0]
+        pos = stats['Stats'][channel][stats_value]
+
+        self.info("move motor {:s} from current position\nat {:.4f}\n"
+                  "to {:s} of counter {:s}\nat {:.4f}".format(motor_name,
+                                                              current_pos,
+                                                              stats_str,
+                                                              channel,
+                                                              pos))
+        motor.move(pos)
+
+
+class pic(Macro):
+    """This macro moves the motor of the last scan to the PEAK position for a
+    given channel. If no channel is given, it selects the first channel from
+    the ScanStats env variable.
+    """
+
+    param_def = [
+        ['channel', Type.ExpChannel, Optional, 'name of channel']
+    ]
+
+    def run(self, channel):
+        self.execMacro('_movetostatspos', channel, 'pic')
+
+
+class cen(Macro):
+    """This macro moves the motor of the last scan to the CEN position for a
+    given channel. If no channel is given, it selects the first channel from
+    the ScanStats env variable.
+    """
+
+    param_def = [
+        ['channel', Type.ExpChannel, Optional, 'name of channel']
+    ]
+
+    def run(self, channel):
+        self.execMacro('_movetostatspos', channel, 'cen')
+
+
+class where(Macro):
+    """This macro shows the current position of the last scanned motor."""
+
+    env = ("ScanStats", )
+
+    def run(self):
+        motor_name = self.getEnv('ScanStats')['Motor']
+        motor = self.getMoveable(motor_name)
+        self.info("motor {:s} is\nat {:.4f}".format(motor_name,
+                                                    motor.getPosition()))

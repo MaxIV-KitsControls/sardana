@@ -7,7 +7,11 @@ Overview
 Sardana is the control program initially developed at ALBA_. Our mission
 statement:
     
-    `Produce a modular, high performance, robust, and generic user environment for control applications in large and small installations. Make Sardana the generic user environment distributed in the Tango project and the standard basis of collaborations in control.`
+    Produce a modular, high performance, robust, and generic user environment
+    for control applications in large and small installations.
+    Make Sardana the generic user environment distributed in the Tango project
+    and the standard basis of collaborations in control.
+
 
 Up to now, control applications in large installations have been notoriously
 difficult to share. Inspired by the success of the Tango_ collaboration, ALBA_
@@ -43,8 +47,8 @@ application should serve as a reminder of this final goal.
   :align: center 
   :width: 500
 
-Inside this application we have many features  common to other beamline control
-applications or w some accelerator applications. The following screen shot
+Inside this application we have many features common to other beamline control
+applications or to some accelerator applications. The following screen shot
 shows such a standard application which has been done without programming -
 just by configuring the application. This illustrates one of the design
 guidelines in Sardana: Always provide a generic interface which can be

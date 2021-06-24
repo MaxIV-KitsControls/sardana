@@ -7,7 +7,8 @@ Adding real elements
 For the sake of demonstration, let's suppose you want to integrate a slit with
 IcePAP-based motors into Sardana.
 
-Before doing anything else you should check the `controller plugin register <https://sourceforge.net/p/sardana/controllers.git>`_.
+Before doing anything else you should check the
+`Sardana plugins catalogue <https://github.com/sardana-org/sardana-plugins>`_.
 There's a high chance that somebody already wrote the plugin for your hardware.
 If not, you can :ref:`write the plugin yourself <sardana-controller-howto>`.
 
@@ -23,8 +24,14 @@ plugin class into the Sardana. To check if it is already loaded use the
 :class:`~sardana.macroserver.macros.lists.lsctrl` macro. If it is not, you will
 need to configure the :ref:`controller plugin discovery path <sardana-configuration-pool>`
 (``PoolPath`` property) and either restart the Sardana server or call the
-:class:`~sardana.macroserver.macros.expert.addctrllib` macro. After that
-check again with the list macro if the controller class is present and if
+:class:`~sardana.macroserver.macros.expert.addctrllib` macro::
+
+  Pool_<ServerName>_<ServerNumber>.put_property({"PoolPath":["<Your controller dir path>"]})
+
+  Example:
+  Pool_demo1_1.put_property({"PoolPath":["/home/vagrant/controllers"]})
+
+After that check again with the list macro if the controller class is present and if
 yes let's continue...
 
 To create a controller instance you can use
@@ -40,6 +47,9 @@ For our IcePAP controller we will use two properties: ``Host`` and ``Port`` of
 our IcePAP system::
 
   defctrl IcepapController ipap01 Host 10.0.0.30 Port 5000
+
+.. note::
+  In order to use the controller you must define also a motor and use the created controller as a parameter
 
 .. hint::
   You can use the :class:`~sardana.macroserver.macros.expert.sar_info` macro to
